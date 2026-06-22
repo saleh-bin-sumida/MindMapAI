@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MindMap AI - Visual Brainstorming & AI Writing Assistant</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Lucide Icons for clean look -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+  <div id="app-container">
+    
+    <!-- --- Background Grid --- -->
+    <div class="canvas-bg"></div>
+
+    <!-- --- MindMap SVG Canvas --- -->
+    <svg id="canvas-svg">
+      <defs>
+        <!-- Glowing gradient for connection lines -->
+        <linearGradient id="link-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="var(--accent-cyan)" />
+          <stop offset="100%" stop-color="var(--accent-purple)" />
+        </linearGradient>
+        
+        <!-- Drop shadow filter for active nodes & paths -->
+        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6" result="blur" />
+          <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+      </defs>
+      <!-- Viewport group manipulated by zoom & pan script -->
+      <g id="viewport-g">
+        <g id="links-group"></g>
+        <g id="nodes-group"></g>
+      </g>
+    </svg>
+
+    <!-- --- Floating Header --- -->
+    <header class="floating-header">
+      <div class="app-logo">
+        <i data-lucide="network"></i> MindMap AI
+      </div>
+      <div class="toolbar-divider"></div>
+      <button class="toolbar-btn" id="btn-toggle-projects" title="My Projects">
+        <i data-lucide="folder-open"></i>
+      </button>
+      
+      <!-- User Info Badge and Logout button -->
+      <div class="toolbar-divider user-auth-element" style="display: none;"></div>
+      <div id="user-badge" class="user-auth-element" style="display: none; font-size: 13px; font-weight: 600; color: var(--accent-cyan); background: rgba(0, 240, 255, 0.08); border: 1px solid var(--border-color-glow); padding: 4px 10px; border-radius: 12px; align-items: center; gap: 6px;">
+        <i data-lucide="user" style="width: 14px; height: 14px;"></i> <span id="username-display">Guest</span>
+      </div>
+      <button class="toolbar-btn user-auth-element" id="btn-logout" title="Logout" style="display: none;">
+        <i data-lucide="log-out"></i>
+      </button>
+    </header>
+
+    <!-- --- Left Projects Sidebar (Drawer) --- -->
+    <aside class="side-panel collapsed" id="projects-panel" style="left: 0; right: auto; border-left: none; border-right: 1px solid var(--border-color); transform: translateX(-100%);">
+      <div class="panel-header">
+        <span class="panel-title">My Brainstorms</span>
+        <button class="panel-close-btn" id="btn-close-projects">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="panel-body">
+        <button class="btn-primary" id="btn-new-project-drawer">
+          <i data-lucide="plus"></i> New Brainstorm
+        </button>
+        
+        <div class="info-section">
+          <h4>Import / Export</h4>
+          <p style="margin-bottom: 12px;">Share or back up your visual mind maps as JSON files.</p>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn-secondary" id="btn-import-json" style="flex: 1; padding: 8px;">
+              <i data-lucide="upload"></i> Import
+            </button>
+            <input type="file" id="file-import" accept=".json" style="display: none;">
+            <button class="btn-secondary" id="btn-export-json" style="flex: 1; padding: 8px;">
+              <i data-lucide="download"></i> Export Current
+            </button>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <span class="input-label">Saved Maps</span>
+          <div id="project-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 400px; overflow-y: auto;">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- --- Floating Bottom Toolbar --- -->
+    <div class="floating-toolbar">
+      <button class="toolbar-btn" id="btn-zoom-in" title="Zoom In">
+        <i data-lucide="zoom-in"></i>
+      </button>
+      <button class="toolbar-btn" id="btn-zoom-out" title="Zoom Out">
+        <i data-lucide="zoom-out"></i>
+      </button>
+      <button class="toolbar-btn" id="btn-recenter" title="Recenter Mindmap">
+        <i data-lucide="maximize"></i>
+      </button>
+      
+      <div class="toolbar-divider"></div>
+      
+      <button class="toolbar-btn" id="btn-add-node" title="Add Custom Child Node" disabled>
+        <i data-lucide="git-branch"></i>
+      </button>
+      <button class="toolbar-btn" id="btn-delete-node" title="Delete Selected Node" disabled>
+        <i data-lucide="trash-2"></i>
+      </button>
+      
+      <div class="toolbar-divider"></div>
+      
+      <button class="toolbar-btn" id="btn-export-svg" title="Export as SVG Image">
+        <i data-lucide="image"></i>
+      </button>
+    </div>
+
+    <!-- --- Right Panel: Selected Node details & AI Writing assistant --- -->
+    <aside class="side-panel collapsed" id="editor-panel">
+      <div class="panel-header">
+        <span class="panel-title">AI Workspace</span>
+        <button class="panel-close-btn" id="btn-close-editor">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      
+      <div class="panel-body">
+        <!-- Node Context Card -->
+        <div class="info-section">
+          <h4 id="panel-node-title">Selected Concept</h4>
+          <p id="panel-node-desc" style="font-style: italic;">Select a node to begin brainstorming or writing.</p>
+          <div id="panel-node-path" style="font-size: 11px; color: var(--text-muted); margin-top: 8px;"></div>
+        </div>
+
+        <!-- Add child controls inside panel as backup -->
+        <div class="input-group" id="group-add-child">
+          <span class="input-label">Quick Add Subtopic</span>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" class="text-input" id="input-new-child-title" placeholder="e.g. Neural Networks" style="flex: 1;">
+            <button class="btn-primary" id="btn-add-child-submit" style="padding: 10px 14px;">
+              <i data-lucide="plus"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Gemini Options -->
+        <div class="info-section">
+          <h4>Gemini MindMap Assist</h4>
+          <p style="margin-bottom: 12px;">Let AI explore this subtopic and expand the mindmap automatically.</p>
+          <button class="btn-primary" id="btn-gemini-expand" style="width: 100%;">
+            <i data-lucide="sparkles"></i> Expand Subtopics with AI
+          </button>
+        </div>
+
+        <!-- AI Writing prompts -->
+        <div class="input-group">
+          <span class="input-label">AI Writing Mode / Prompt</span>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <button class="btn-secondary" class="btn-preset" data-preset="Write a comprehensive educational summary explaining this topic in detail with headers and bullet points.">
+              Explain Topic
+            </button>
+            <button class="btn-secondary" class="btn-preset" data-preset="Draft an engaging blog post introduction or essay opener focusing on the significance of this concept.">
+              Blog Intro
+            </button>
+            <button class="btn-secondary" class="btn-preset" data-preset="Create a detailed course curriculum outline or step-by-step learning roadmap for mastering this concept.">
+              Learning Roadmap
+            </button>
+            <button class="btn-secondary" class="btn-preset" data-preset="List the top 5 technical challenges, roadblocks, or open research problems associated with this node.">
+              Challenges
+            </button>
+          </div>
+          <textarea class="text-input textarea-input" id="textarea-custom-prompt" placeholder="Write custom draft instructions for Gemini..."></textarea>
+        </div>
+
+        <button class="btn-primary" id="btn-gemini-write" style="background: linear-gradient(90deg, var(--accent-purple), var(--accent-magenta)); box-shadow: 0 4px 15px rgba(171, 71, 188, 0.2);">
+          <i data-lucide="pen-tool"></i> Write Draft Section
+        </button>
+
+        <!-- AI Writing output viewer -->
+        <div class="ai-output-container">
+          <div class="ai-output-header">
+            <span class="input-label">Generated Draft</span>
+            <span class="ai-output-badge" id="ai-status">Ready</span>
+          </div>
+          <div class="ai-output-box empty" id="ai-output">
+            AI text will be written here...
+          </div>
+          <button class="btn-secondary" id="btn-copy-output" disabled>
+            <i data-lucide="copy"></i> Copy to Clipboard
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- --- Auth (Login / Register) Modal --- -->
+    <div class="modal-overlay" id="auth-modal">
+      <!-- Login Card -->
+      <div class="modal-card" id="auth-card-login">
+        <h3 class="modal-title">
+          <i data-lucide="log-in"></i> Sign In to MindMap AI
+        </h3>
+        <p class="modal-desc">Access your private mind maps and use the shared central Gemini API helper.</p>
+        
+        <div class="input-group">
+          <span class="input-label">Username</span>
+          <input type="text" class="text-input" id="login-username" placeholder="Enter username">
+        </div>
+        
+        <div class="input-group">
+          <span class="input-label">Password</span>
+          <input type="password" class="text-input" id="login-password" placeholder="Enter password">
+        </div>
+        
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+          <button class="btn-primary" id="btn-login-submit">
+            <i data-lucide="key-round"></i> Sign In
+          </button>
+          <p style="font-size: 13px; text-align: center; color: var(--text-secondary);">
+            Don't have an account? <a href="#" id="link-show-register" style="color: var(--accent-cyan); text-decoration: none;">Register here</a>
+          </p>
+        </div>
+      </div>
+
+      <!-- Register Card -->
+      <div class="modal-card" id="auth-card-register" style="display: none;">
+        <h3 class="modal-title">
+          <i data-lucide="user-plus"></i> Create Account
+        </h3>
+        <p class="modal-desc">Register to save your visual designs securely in the database.</p>
+        
+        <div class="input-group">
+          <span class="input-label">Username (at least 3 characters)</span>
+          <input type="text" class="text-input" id="register-username" placeholder="Choose username">
+        </div>
+        
+        <div class="input-group">
+          <span class="input-label">Password (at least 5 characters)</span>
+          <input type="password" class="text-input" id="register-password" placeholder="Create password">
+        </div>
+        
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+          <button class="btn-primary" id="btn-register-submit" style="background: linear-gradient(90deg, var(--accent-purple), var(--accent-magenta));">
+            <i data-lucide="check"></i> Create Account
+          </button>
+          <p style="font-size: 13px; text-align: center; color: var(--text-secondary);">
+            Already have an account? <a href="#" id="link-show-login" style="color: var(--accent-cyan); text-decoration: none;">Sign in here</a>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- --- Start-New-Project Dialog Overlay --- -->
+    <div class="modal-overlay" id="new-project-modal">
+      <div class="modal-card">
+        <h3 class="modal-title">
+          <i data-lucide="plus-circle"></i> Create Brainstorm Map
+        </h3>
+        <p class="modal-desc">Enter a central seed topic to start your visual brainstorming session.</p>
+        
+        <div class="input-group">
+          <span class="input-label">Central Topic</span>
+          <input type="text" class="text-input" id="input-project-topic" placeholder="e.g. Artificial Intelligence, Rocket Science...">
+        </div>
+        
+        <div style="display: flex; gap: 12px;">
+          <button class="btn-secondary" id="btn-new-project-cancel" style="flex: 1;">Cancel</button>
+          <button class="btn-primary" id="btn-new-project-save" style="flex: 2;">
+            <i data-lucide="rocket"></i> Launch Canvas
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- --- Landing Page Overlay --- -->
+    <div class="landing-overlay" id="landing-page">
+      <div class="landing-header">
+        <div class="app-logo">
+          <i data-lucide="network"></i> MindMap AI
+        </div>
+      </div>
+      
+      <div class="landing-hero">
+        <h1 class="landing-title">
+          Brainstorm Visually.
+          <span class="landing-title-grad">Write Effortlessly with AI.</span>
+        </h1>
+        <p class="landing-subtitle">
+          Synthesize complex topics into clean, interactive mind maps powered by Google AI Studio. 
+          Expand nodes automatically and draft high-quality articles, roadmaps, and summaries in a click.
+        </p>
+        
+        <div class="landing-ctas">
+          <button class="btn-primary" id="btn-landing-launch" style="padding: 14px 28px; font-size: 15px;">
+            <i data-lucide="rocket"></i> Launch Brainstormer
+          </button>
+          <button class="btn-secondary" id="btn-landing-demo" style="padding: 14px 28px; font-size: 15px; background: rgba(255,255,255,0.03);">
+            <i data-lucide="play-circle"></i> Explore Live Demo
+          </button>
+        </div>
+      </div>
+
+      <!-- Feature Grid -->
+      <div class="landing-grid">
+        <div class="feature-card">
+          <div class="feature-icon-wrapper">
+            <i data-lucide="git-branch"></i>
+          </div>
+          <h3>Radial Canvas</h3>
+          <p>Organize concepts with curved paths and balanced left-right trees that adjust dynamically.</p>
+        </div>
+        
+        <div class="feature-card">
+          <div class="feature-icon-wrapper">
+            <i data-lucide="sparkles"></i>
+          </div>
+          <h3>Gemini-Powered</h3>
+          <p>Deep-dive into any concept by auto-generating relevant subtopics in structured formats.</p>
+        </div>
+        
+        <div class="feature-card">
+          <div class="feature-icon-wrapper">
+            <i data-lucide="pen-tool"></i>
+          </div>
+          <h3>AI Writing Desk</h3>
+          <p>Instantly craft outline plans, essay summaries, roadmaps, or custom prose drafts from nodes.</p>
+        </div>
+        
+        <div class="feature-card">
+          <div class="feature-icon-wrapper">
+            <i data-lucide="database"></i>
+          </div>
+          <h3>Private Workspace</h3>
+          <p>SQLite database storage keeps your personal maps private and securely tied to your profile.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- --- Floating Guest Demo Banner --- -->
+    <div class="demo-banner" id="demo-banner" style="display: none;">
+      <i data-lucide="info" style="color: var(--accent-cyan); width: 18px; height: 18px;"></i>
+      <span><strong>Demo Mode:</strong> You are exploring a mock workspace. Sign in to edit or brainstorm with AI!</span>
+      <div style="display: flex; gap: 8px;">
+        <button class="demo-banner-btn" id="btn-demo-signin">
+          <i data-lucide="log-in" style="width: 12px; height: 12px;"></i> Sign In
+        </button>
+        <button class="demo-banner-btn" id="btn-demo-back-home" style="background: rgba(255,255,255,0.08); color: var(--text-primary); border: 1px solid rgba(255,255,255,0.1);">
+          <i data-lucide="home" style="width: 12px; height: 12px;"></i> Exit Demo
+        </button>
+      </div>
+    </div>
+
+    <!-- --- Toast Notification Area --- -->
+    <div class="toast-container" id="toast-area"></div>
+
+  </div>
+
+  <!-- Main logic orchestrator -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Local database
+database.sqlite
+database.sqlite-journal
+
+# Environment variables (API Keys, secrets)
+.env
+.env.local
+
+# IDE Logs and system caches
+.system_generated/
+.git/
+.gemini/
